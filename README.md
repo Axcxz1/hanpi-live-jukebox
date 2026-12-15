@@ -1,8 +1,49 @@
 # 直播点歌机 / Live Jukebox
 
-作者 [B站UP 一个憨批_](https://space.bilibili.com/3690970075891954)
+[![CI](https://github.com/Axcxz1/hanpi-live-jukebox/actions/workflows/ci.yml/badge.svg)](https://github.com/Axcxz1/hanpi-live-jukebox/actions/workflows/ci.yml)
+[![License MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11 / 3.12](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776ab.svg)](requirements.txt)
 
-Windows 单机应用，使用 Python、FastAPI、SQLite 和本地 Vue。真实音乐由已登录的网易云桌面客户端播放。操作步骤见《使用说明.txt》。
+**让 B 站观众发弹幕点歌。** 当前曲目结束后，点歌机在网易云音乐里插播观众点的歌，队列播完再回到背景歌单。主播可以设置礼物插队、管理待播歌曲，在 OBS 里展示当前进度和接下来的歌。
+
+**[下载 Windows 64 位便携版](https://github.com/Axcxz1/hanpi-live-jukebox/releases/latest)** · [使用说明](使用说明.txt) · [版本记录](CHANGELOG.md) · [反馈问题](https://github.com/Axcxz1/hanpi-live-jukebox/issues)
+
+作者 [**B站UP 一个憨批_**](https://space.bilibili.com/3690970075891954) ｜ 配套项目 [憨批排队机](https://github.com/Axcxz1/hanpi-live-queue)
+
+## 快速开始
+
+从 [Releases](https://github.com/Axcxz1/hanpi-live-jukebox/releases/latest) 下载以 **`-win64.zip`** 结尾的文件，完整解压到单独的可写文件夹。便携包自带 Python。GitHub 提供的 `Source code` 压缩包只含源码。
+
+| 想做什么 | 双击哪个文件 | 接下来怎么做 |
+| --- | --- | --- |
+| 先试一轮点歌 | `启动离线彩排.vbs` | 点「模拟点歌」→「发送模拟事件」，回到工作台点「播放最后 5 秒」。模拟播放无声，不连接 B 站或网易云。 |
+| 正式接收弹幕 | `启动直播点歌机.vbs` | 配置网易云音乐与直播间，在「接歌规则」中设置门槛和冷却时间。 |
+
+1. **准备音乐。** 从系统托盘退出网易云音乐，打开点歌机「连接设置」→「网易云音乐」→「调试启动」。登录后播放普通在线歌单，推荐列表循环。当前适配 Windows 客户端 `3.1.41.205564`，其他版本的控制接口可能不同。
+2. **连接 B 站。** 填写开放平台应用信息和身份码，或填写房间号并扫码确认，然后点「保存并连接」。已有排队机的用户可按下方说明导入。
+3. **接收点歌。** 观众发送 `点歌 歌名 歌手`、`点歌 数字ID` 或 `取消点歌`。默认每人最多两首，冷却 60 秒，单次付费 10 元可以插队。开启房管控制后支持 `切歌`、`删歌 2`、`暂停点歌` 和 `恢复点歌`。
+4. **添加 OBS 挂件。** 预览并应用样式，复制只读地址到 OBS 浏览器源，建议尺寸 `540 × 680`。如果习惯先开 OBS，可使用自愈引导地址。管理页链接请自己保管。
+
+### 已经在用憨批排队机
+
+请把两个程序放在不同的文件夹。它们可以分别启动和关闭，各自保存队列、端口和管理令牌。
+
+- **排队机 v1.1.5** 用户可在点歌机的「连接设置」点「导入旧版排队机配置」，输入排队机 `config.json` 的完整路径。若相邻目录名为 `live-queue`，可留空使用默认路径。
+- **使用共享认证档案** 的用户可点「从共享档案同步」。两款工具各自连接直播间，平台是否允许同时连接取决于接入方式和账号状态。
+
+> 分享时请发送 [发布页](https://github.com/Axcxz1/hanpi-live-jukebox/releases/latest) 或原始 ZIP。配置和共享档案含有明文登录信息。请勿公开运行过的目录、数据库、管理页链接、二维码或调试端口。
+
+## 效果预览
+
+以下画面来自 Windows 便携版，歌曲、昵称和礼物均使用模拟数据。
+
+![播放工作台显示当前歌曲、可拖动的进度条、礼物优先的插播队列和最近播放记录](docs/images/workbench.png)
+
+| OBS · 毛玻璃 | OBS · 星光 |
+| :---: | :---: |
+| ![毛玻璃主题](docs/images/obs-glass.png) | ![星光主题](docs/images/obs-star.png) |
+| **OBS · 黑金** | **OBS · 赛博** |
+| ![黑金主题](docs/images/obs-gold.png) | ![赛博主题](docs/images/obs-cyber.png) |
 
 ## 关闭点歌机
 
@@ -22,9 +63,19 @@ Windows 单机应用，使用 Python、FastAPI、SQLite 和本地 Vue。真实�
 
 彩排在配置所在目录的 `rehearsal/` 子目录中独立保存端口、令牌、日志和模拟数据库。它可与正式实例同时运行，固定使用离线事件和模拟播放，禁用认证档案读写、扫码、迁移和网易云控制。彩排中的队列、规则与 OBS 样式只在彩排中生效。
 
-## 运行
+## 从源码运行
 
-使用 Python 3.11 或 3.12 建立虚拟环境并安装 requirements-dev.txt，执行 python app.py。生产使用单进程。默认 127.0.0.1:8010，每次启动优先使用已保存的端口，遇占用依次尝试 8010 至 8109，仍无可用端口时交由系统分配。实际端口会写回 config.json 和 live-jukebox.log。端口变化后请重新复制 OBS 地址。LIVE_JUKEBOX_CONFIG 可以指定独立配置。模拟播放器有独立队列和规则库。
+项目使用 Python、FastAPI、SQLite 和本地 Vue。安装 Python 3.11 或 3.12 后，在项目目录打开 PowerShell。以下示例先启动独立的离线彩排。
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe app.py --rehearsal
+```
+
+如果使用 Python 3.11，把第一行的 `-3.12` 改为 `-3.11`。正式运行时去掉 `--rehearsal`。真实音乐由已登录的网易云桌面客户端播放。
+
+正式环境使用单进程，默认监听 `127.0.0.1:8010`。每次启动优先使用已保存的端口，遇占用依次尝试 8010 至 8109，仍无可用端口时交由系统分配。实际端口会写回 `config.json` 和 `live-jukebox.log`。端口变化后请重新复制 OBS 地址。`LIVE_JUKEBOX_CONFIG` 可以指定独立配置。模拟播放器有独立队列和规则库。
 
 正式入口仍允许手动切换播放器。网易云模式下发送模拟事件需要逐次确认。调用 `POST /api/admin/simulate` 时，`target_player` 默认为 `mock`，确需控制真实播放器时显式指定 `netease`。目标与当前播放器不一致时返回 HTTP 409，不入队也不执行切歌。
 
@@ -42,12 +93,24 @@ SQLite 是请求顺序的依据。播放器中同时至多有正在播放的临�
 
 ## 验证与打包
 
-- python -m pytest -q
-- node --test tests/test_common_js.cjs tests/test_admin_js.cjs tests/test_bridge_js.cjs
-- python scripts/verify_live.py --real 在已登录且开启 9222 的客户端实跑。需本机 Chrome 或 Edge，临时切换播放并尝试恢复。测试用两首短曲必须可播且不在原列表。
-- python scripts/build_portable.py 生成 ZIP 和 SHA256。默认校验官方 Python 3.12.10 嵌入包，下载二进制依赖。也支持以 HANPI_PORTABLE_DEPS 指定已校验的排队机 v1.1.5 便携包，仅复用依赖目录。
-- python scripts/verify_portable.py dist/hanpi-live-jukebox-v0.1.5-win64.zip
-- python scripts/verify_port_conflict.py dist/hanpi-live-jukebox-v0.1.5-win64.zip 验证端口占用、重复启动与彩排独立启停。
-- python scripts/verify_pair.py ../live-queue/dist/hanpi-live-queue-v1.2.0-win64.zip dist/hanpi-live-jukebox-v0.1.5-win64.zip 用模拟平台数据验证双向认证、同一批弹幕和礼物的处理、重复礼物去重与单端关停。真实登录和平台并发策略仍需实网验证。
+在已安装开发依赖的虚拟环境中运行以下命令。[GitHub Actions](.github/workflows/ci.yml) 在 Windows 上分别使用 Python 3.11 和 3.12 运行测试，JavaScript 测试使用 Node.js 24。
 
-保留排队机适配器、便携构建与 Vue 的原许可证。播放驱动为本项目自研。
+```powershell
+python -m pytest -q
+node --test tests/test_common_js.cjs tests/test_admin_js.cjs tests/test_bridge_js.cjs
+```
+
+打包脚本会校验官方 Python 3.12.10 嵌入包、下载二进制依赖，生成 ZIP 和 SHA256 校验文件。也可将 `HANPI_PORTABLE_DEPS` 指向已校验的排队机 v1.1.5 便携包，仅复用其中的依赖目录。
+
+```powershell
+python scripts/build_portable.py
+python scripts/verify_portable.py dist/hanpi-live-jukebox-v0.1.5-win64.zip
+python scripts/verify_port_conflict.py dist/hanpi-live-jukebox-v0.1.5-win64.zip
+```
+
+- **双程序联测**需要支持共享认证的排队机便携包。将两个 ZIP 的实际路径依次传给 `python scripts/verify_pair.py`，先排队机，后点歌机。脚本用模拟数据验证双向认证、同一批弹幕和礼物的处理、重复礼物去重及单端关停。真实登录和平台并发策略仍需实网验证。
+- **真实播放测试**使用 `python scripts/verify_live.py --real`，会临时切换播放并尝试恢复。需要 Chrome 或 Edge、已登录且开启本机调试端口 9222 的网易云客户端，以及两首可播放且不在原列表的测试短曲。请避开直播时段。
+
+## 许可证
+
+项目采用 [MIT 许可证](LICENSE)。保留排队机适配器、便携构建与 [Vue](https://github.com/vuejs/core/blob/v3.5.13/LICENSE) 的原许可证。播放驱动为本项目自研。

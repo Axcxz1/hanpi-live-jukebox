@@ -1,5 +1,10 @@
 # Local configuration and credentials
 config.json
+config.json.*
+config.bak*.json
+config.backup*.json
+bilibili_auth.json
+bilibili_auth.json.*
 rehearsal/
 .env
 .env.*
@@ -39,6 +44,7 @@ dist/
 # Local verification and editor files
 .verification/
 *.log
+*.log.*
 *.pid
 *.lock
 *.tmp
