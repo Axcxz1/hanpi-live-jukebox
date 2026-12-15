@@ -33,9 +33,33 @@ def restrict(path):
     if os.name!="nt":
         os.chmod(path,0o600)
         return
-    tool=Path(os.environ.get("SystemRoot",r"C:\Windows"))/"System32/icacls.exe"
-    subprocess.run([str(tool),str(path),"/inheritance:r","/grant:r",f"*{sid()}:F"],
-                   check=True,capture_output=True,timeout=5,creationflags=0x08000000)
+    # Removing inherited permissions alone leaves other explicit grants in place.
+    # Replace the entire DACL with one protected, full-access rule for our SID.
+    import ctypes
+    from ctypes import wintypes
+
+    advapi=ctypes.WinDLL("advapi32",use_last_error=True)
+    kernel=ctypes.WinDLL("kernel32",use_last_error=True)
+    convert=advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes=(wintypes.LPCWSTR,wintypes.DWORD,ctypes.POINTER(wintypes.LPVOID),
+                      ctypes.POINTER(wintypes.DWORD))
+    convert.restype=wintypes.BOOL
+    set_security=advapi.SetFileSecurityW
+    set_security.argtypes=(wintypes.LPCWSTR,wintypes.DWORD,wintypes.LPVOID)
+    set_security.restype=wintypes.BOOL
+    free=kernel.LocalFree
+    free.argtypes=(wintypes.LPVOID,)
+    free.restype=wintypes.LPVOID
+
+    descriptor=wintypes.LPVOID()
+    if not convert(f"D:P(A;;FA;;;{sid()})",1,ctypes.byref(descriptor),None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        # DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION
+        if not set_security(str(path),0x80000004,descriptor):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        free(descriptor)
 
 def atomic(path,data):
     path=Path(path)

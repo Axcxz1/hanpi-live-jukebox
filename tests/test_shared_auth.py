@@ -32,6 +32,29 @@ def test_isolation_time_acl(path):
     else:
         assert path.stat().st_mode&0o777==0o600
 
+@pytest.mark.skipif(os.name!="nt",reason="Windows file permissions")
+def test_restrict_replaces_existing_explicit_grants(tmp_path):
+    # Some Windows hosts give new temporary files explicit grants as well as inherited ones.
+    scratch=tmp_path/"空白测试文件.tmp"
+    scratch.touch()
+    subprocess.run(["icacls",str(scratch),"/grant:r","*S-1-5-18:F","*S-1-5-32-544:F"],
+                   check=True,capture_output=True)
+    assert subprocess.check_output(["icacls",str(scratch)]).count(b":(F)")>=2
+    a.restrict(scratch)
+    acl=subprocess.check_output(["icacls",str(scratch)])
+    assert acl.count(b":(")==acl.count(b":(F)")==1 and b"(I)" not in acl
+    scratch.write_text("test",encoding="utf8")
+    assert scratch.read_text(encoding="utf8")=="test"
+
+@pytest.mark.skipif(os.name!="nt",reason="Windows file permissions")
+def test_invalid_windows_descriptor_keeps_previous_file(path,monkeypatch):
+    a.atomic(path,{"revision":1})
+    before=path.read_bytes()
+    monkeypatch.setattr(a,"sid",lambda:"invalid-sid")
+    with pytest.raises(OSError):
+        a.atomic(path,{"revision":2})
+    assert path.read_bytes()==before and not list(path.parent.glob("*.tmp"))
+
 def test_initial_migration(path,tmp_path):
     src=tmp_path/"config.json"
     src.write_text(json.dumps(dict(adapter="bilibili_web",bilibili_web=WEB,port=8000,admin_token="NO")))
