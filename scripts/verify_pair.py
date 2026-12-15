@@ -1,5 +1,6 @@
 """Two real portable processes, deterministic local doubles at the Bilibili network boundary."""
 import argparse
+import ast
 import httpx
 import json
 import os
@@ -154,11 +155,31 @@ def verify_web_events(q,j):
     assert [(x["song_id"],x["priority"]) for x in j.snapshot()["queue"] if x["uid"]=="456"]==[(724,1)]
     print("Shared web frames: independent queues and gift replay deduplication PASS")
 
+def shared_contract(root):
+    # The apps can ship different Windows ACL implementations. Keep checking
+    # the entire shared module, including the signature of that one helper.
+    module=ast.parse((root/"shared_auth.py").read_text(encoding="utf-8-sig"))
+    helpers=[n for n in module.body if isinstance(n,ast.FunctionDef) and n.name=="restrict"]
+    assert len(helpers)==1
+    helpers[0].body=[ast.Pass()]
+    return ast.dump(module)
+
+def verify_profile(tmp,writer):
+    path=tmp/"pair.json"
+    data=json.loads(path.read_text("utf8"))
+    assert set(data)=={"schema_version","updated_at_ms","updated_by","preferred_adapter","bilibili","bilibili_web"}
+    assert data["schema_version"]==1 and data["updated_by"]==writer
+    assert set(data["bilibili"])=={"app_id","access_key_id","access_key_secret","identity_code"}
+    assert set(data["bilibili_web"])=={"room_id","sessdata","buvid3","uid"}
+    if writer=="live-jukebox" and os.name=="nt":
+        acl=subprocess.check_output(["icacls",str(path)])
+        assert acl.count(b":(")==acl.count(b":(F)")==1 and b"(I)" not in acl
+
 def run(qzip,jzip):
     with tempfile.TemporaryDirectory() as d:
         tmp=Path(d)
         q,j=Tool(qzip,tmp,"queue"),Tool(jzip,tmp,"jukebox")
-        assert (q.root/"shared_auth.py").read_bytes()==(j.root/"shared_auth.py").read_bytes()
+        assert shared_contract(q.root)==shared_contract(j.root), "Shared authentication protocols differ"
         op=dict(adapter="bilibili",app_id="777",access_key_id="local",access_key_secret="private-fixture",identity_code="fixture-room")
         try:
             q.start()
@@ -171,7 +192,7 @@ def run(qzip,jzip):
             assert q.config()["database_path"]!=j.config()["database_path"]
             assert q.config()["overlay_token"]!=j.config()["overlay_token"]
             assert j.c.get("/api/admin/setup",headers={"Authorization":"Bearer "+q.token}).status_code==401
-            assert set(json.loads((tmp/"pair.json").read_text("utf8")))=={"schema_version","updated_at_ms","updated_by","preferred_adapter","bilibili","bilibili_web"}
+            verify_profile(tmp,"live-queue")
             print("QUEUE -> JUKEBOX: OpenLive credentials, port/database/token isolation PASS")
             verify_open_events(q,j)
             q.stop()
@@ -193,10 +214,12 @@ def run(qzip,jzip):
                 print("Confirmed QR propagated before Save",flush=True)
                 sender.call("setup",dict(adapter="bilibili_web",room_id="1234",qr_id=key))
                 assert target.config()["bilibili_web"]==sender.config()["bilibili_web"]
+                verify_profile(tmp,"live-"+sender.tag)
                 print(sender.tag,"->",target.tag,"QR credential rotation PASS")
             verify_web_events(q,j)
             j.call("setup",op|{"identity_code":"changed"})
             until(lambda:q.config()["bilibili"]["identity_code"]=="changed")
+            verify_profile(tmp,"live-jukebox")
             assert q.call("shared-auth/sync",{})["adapter"]=="bilibili"
             j.call("sync",{})
             time.sleep(.8)
