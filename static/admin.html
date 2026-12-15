@@ -1,0 +1,112 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>直播点歌机 · 播放工作台</title>
+<link rel="icon" type="image/jpeg" href="/static/author-avatar.jpg">
+<link rel="stylesheet" href="/static/studio.css"><script src="/static/vue.global.prod.js"></script><script src="/static/common.js"></script>
+</head><body><main id="app" v-cloak>
+<header>
+<div class="brand">
+  <img class="author-avatar" src="/static/author-avatar.jpg" width="48" height="48" alt="">
+  <div>
+    <h1>直播点歌机 <small>{{s.version}}</small></h1>
+    <div class="byline"><span>BY</span> B站UP 一个憨批_</div>
+  </div>
+</div>
+<div v-if="!shutDown" class="flex"><span :class="['light',{ok:online&&!s.problem}]">{{online?(s.problem|| (s.player==='mock'?'模拟播放':'网易云已连接')):'连接中断'}}</span>
+<span v-if="!s.rehearsal" :class="['light',{ok:s.adapter_status?.state==='connected'}]">{{s.adapter_status?.label||'直播间'}}</span>
+<button :disabled="shuttingDown||!online||!s.rules" :class="s.rules?.accepting?'primary':'warm'" @click="save({accepting:!s.rules.accepting})">{{s.rules?.accepting?'暂停接歌':'开启接歌'}}</button>
+<button v-if="s.rules" class="shutdown" type="button" :disabled="shuttingDown" @click="shutdownServer"
+  :title="s.rehearsal?'只关闭当前彩排':'停止点歌服务，网易云和排队机继续运行'">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v9 M6 5.5a9 9 0 1 0 12 0"/></svg>
+{{shuttingDown?'正在关闭…':(s.rehearsal?'关闭彩排':'关闭点歌机')}}</button>
+</div></header>
+<section v-if="shutDown" class="stopped" role="status">
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#def4ec"/><path d="M14 24l7 7 13-14" stroke="#007565" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h2>{{s.rehearsal?'离线彩排':'点歌机'}}已关闭</h2>
+<p>现在可以直接关闭此页面。</p>
+</section>
+<div v-else :inert="shuttingDown">
+<div v-if="shutdownError" class="alert" role="alert">{{shutdownError}}</div>
+<div v-if="s.rehearsal" class="rehearsal">
+<div><b>离线彩排</b><span>无声模拟，不连接 B 站或网易云。队列、规则和 OBS 地址与正式直播分开保存。</span></div>
+<div class="flex"><button @click="tab=tabs[2]">模拟点歌</button>
+<button :disabled="!online||!s.track" @click="act('near_end')">播放最后 5 秒</button></div></div>
+<div v-if="s.auth_error||s.adapter_status?.detail||s.adapter_status?.health_note||s.fallback" class="alert">{{s.auth_error}} {{s.adapter_status?.detail}} {{s.adapter_status?.health_note}} {{s.fallback?'正在使用列表快照恢复':''}}</div>
+<nav v-if="s.rules"><button v-for="t in (s.rehearsal?tabs.slice(0,4):tabs)" :class="{active:tab===t}" @click="tab=t">{{t}}</button></nav>
+<div v-if="s.rules" class="layout">
+<aside><section class="now">
+<div class="cap">正在播放 <span class="pill">{{s.active?(s.active.priority?'优先点歌':'观众点歌'):'背景歌单'}}</span></div>
+<div class="art"><div class="disc"></div><img v-if="cover(s.track?.cover)" :src="cover(s.track.cover)" alt=""><div v-else class="placeholder">♫</div></div>
+<h2>{{s.track?.name||'等待播放'}}</h2><p>{{s.track?.artist||'请先在网易云播放歌单'}}</p>
+<p class="accent" v-if="s.active">{{s.active.nickname}} 点播</p>
+<div class="bar">
+<input class="seek" type="range" min="0" :max="seekMax" step="1000" :value="shownMs" :disabled="!canSeek"
+  :key="s.seek_id" :data-seek-id="s.seek_id" :style="{'--played':progress(shownMs,seekMax)+'%'}"
+  aria-label="播放进度" :aria-valuetext="time(shownMs)+' / '+time(s.track?.duration||0)" title="点击或拖动调整进度，方向键微调 1 秒"
+  @pointerdown.left="previewSeek" @input="previewSeek" @pointerup="commitSeek" @change="commitSeek"
+  @pointercancel="draftMs=null" @blur="draftMs=null">
+</div>
+<div class="times"><span>{{time(shownMs)}}</span>
+<span v-if="draftMs!==null">松开跳转</span><span v-else-if="pendingMs!==null">正在跳转…</span>
+<span v-else-if="s.version && s.seek_id===undefined">重启点歌机后可拖动</span>
+<span>{{time(s.track?.duration||0)}}</span></div>
+<div class="flex"><button @click="act('toggle')">{{s.playing?'Ⅱ　暂停':'▶　播放'}}</button><button @click="act('next')">下一首 ▸|</button>
+<button v-if="s.track" @click="block('song',s.track.id)">屏蔽歌曲</button><button v-if="s.active" @click="block('uid',s.active.uid)">屏蔽观众</button></div>
+</section>
+<section class="short"><div class="cap">{{s.rehearsal?'最近事件':'播放器'}}</div><div v-if="!s.rehearsal" class="flex">
+<button @click="act('player',0,s.player==='mock'?'netease':'mock')">切换到{{s.player==='mock'?'网易云':'模拟播放'}}</button>
+<button v-if="s.player==='netease'" @click="act('launch',0,cfg.cloudmusic)">调试启动</button></div>
+<p>{{s.notice||(s.rehearsal?'先模拟点歌，再播放最后 5 秒，检查自动插播和续播。':'发送「点歌 歌名」加入队列')}}</p></section>
+</aside>
+<article>
+<template v-if="tab===tabs[0]">
+<section><div class="title"><h2>插播队列 <small>{{s.queue.length}} / {{s.rules.capacity}}</small></h2><button @click="clear" :disabled="!s.queue.length">清空待播</button></div>
+<form class="search" @submit.prevent="search"><input v-model="query" placeholder="搜索歌名、歌手、歌曲 ID 或网易云链接" required maxlength="256"><button class="primary">搜歌</button></form>
+<div v-if="results.length" class="results"><div class="title"><b>搜索结果</b><button @click="results=[]">收起</button></div>
+<div class="row" v-for="x in results"><div class="grow"><b>{{x.name}}</b><p>{{x.artist}} · {{time(x.duration)}} {{x.vip?'VIP':''}}</p></div><button @click="add(x.id)" :disabled="!!x.reason">{{x.reason||'加入队列'}}</button></div></div>
+<div class="row" v-for="(x,i) in s.queue" :key="x.id"><strong>{{String(i+1).padStart(2,'0')}}</strong><div class="grow"><b>{{x.song.name}}</b> <small class="priority" v-if="x.priority">插队</small><small v-if="s.staged===x.id"> 下一首</small><p>{{x.song.artist}} · {{time(x.song.duration)}} · {{x.nickname}}</p></div>
+<div class="flex"><button @click="act('top',x.id)">置顶</button><button @click="act('up',x.id)" aria-label="上移">↑</button><button @click="act('down',x.id)" aria-label="下移">↓</button><button @click="act('remove',x.id)">移除</button>
+<button @click="block('song',x.song.id)">屏蔽歌</button><button @click="block('uid',x.uid)">屏蔽人</button></div></div>
+<div v-if="!s.queue.length" class="empty"><div class="wave">▂ ▅ ▇ ▃ ▆ ▂</div><h3>还没有待播歌曲</h3><p>观众发送「点歌 歌名」，当前曲结束后自动插播。</p></div></section>
+<section><div class="title"><h3>最近播放</h3><button @click="tab=tabs[2]">全部历史 →</button></div><p v-if="!s.history.length">已播完的点歌会出现在这里。</p><div class="row" v-for="x in s.history.slice(0,3)"><div class="grow">{{x.song.name}} · {{x.nickname}}</div><button @click="add(x.song_id)">再播</button></div></section>
+</template>
+<template v-if="tab===tabs[1]"><section><h2>接歌规则</h2>
+<div class="fields"><label>点歌资格<select v-model="r.gate"><option value="all">所有观众</option><option value="fans">粉丝牌</option><option value="guard">大航海</option></select></label>
+<label>最低大航海等级<select v-model.number="r.guard"><option value="3">舰长</option><option value="2">提督</option><option value="1">总督</option></select></label>
+<label v-for="(v,k) in numbers">{{v}}<input type="number" min="0" v-model.number="r[k]"></label>
+<label>插队礼物名<input v-model="r.priority_names" placeholder="多个名称用逗号分隔"></label>
+<label>切歌礼物名<input v-model="r.skip_names" placeholder="留空关闭指定礼物"></label>
+<label>礼物条件<select v-model="r.gift_match"><option value="any">任意一项</option><option value="all">同时满足</option></select></label>
+<label class="check" v-for="(v,k) in checks"><input type="checkbox" v-model="r[k]">{{v}}</label></div>
+<p>金额为 0 时不按金额触发。切歌和插队同时满足时优先切歌。</p><button class="primary" @click="save(rulePatch())">保存规则</button></section>
+<section><h3>黑名单</h3><form class="flex" @submit.prevent="block(bk,bv)"><select v-model="bk"><option v-for="(v,k) in kinds" :value="k">{{v}}</option></select><input class="grow" required v-model="bv"><button>添加</button></form>
+<div class="row" v-for="b in s.blocked"><div class="grow">{{kinds[b.kind]}} · {{b.value}}</div><button @click="act('unblock',0,b.value,b.kind)">解除</button></div></section></template>
+<template v-if="tab===tabs[2]"><section><h2>模拟直播事件</h2>
+<div class="alert" v-if="s.player==='netease'">当前连接的是网易云。模拟弹幕或礼物可能改变正式队列、插播或切歌。只想练习时，请双击「启动离线彩排.vbs」。</div>
+<p v-else>模拟事件仅进入{{s.rehearsal?'彩排':'模拟播放'}}队列，不控制网易云。</p><div class="fields">
+<label>观众 UID<input v-model="sim.uid"></label><label>观众昵称<input v-model="sim.nickname"></label>
+<label>事件类型<select v-model="sim.kind"><option value="danmaku">弹幕</option><option value="gift">礼物或盲盒</option><option value="super_chat">醒目留言</option><option value="guard">大航海</option></select></label>
+<label>消息<input v-model="sim.text"></label><label>粉丝牌等级<input type="number" v-model.number="sim.fans_medal_level"></label><label>大航海（0 无，1–3 总督到舰长）<input type="number" v-model.number="sim.guard_level"></label>
+<label>金额（元）<input v-model="sim.amount"></label><label>礼物名<input v-model="sim.gift_name"></label><label>盲盒原名<input v-model="sim.blind_gift_name"></label><label>开出价值（元）<input v-model="sim.blind_output_amount"></label><label class="check"><input type="checkbox" v-model="sim.is_moderator">房管</label></div>
+<button :class="s.player==='netease'?'warm':'primary'" :disabled="!online||sending" @click="simulate">{{s.player==='netease'?'发送到网易云队列…':'发送模拟事件'}}</button></section>
+<section><h2>点播历史</h2><div v-for="x in s.history" class="row"><div class="grow"><b>{{x.song.name}}</b><p>{{x.nickname}} · {{new Date(x.ended*1000).toLocaleString()}}</p></div><button @click="add(x.song_id)">再播一次</button></div></section></template>
+<section v-if="tab===tabs[3]"><h2>OBS 透明挂件</h2><p v-if="s.rehearsal">这是带有「离线彩排」标记的独立挂件。正式直播请使用正式控制台中的地址。</p><div class="fields">
+<label>主题<select v-model="r.theme"><option value="glass">毛玻璃</option><option value="star">星光</option><option value="gold">黑金</option><option value="cyber">赛博</option></select></label>
+<label v-for="(name,k) in styleKeys">{{name}} {{r[k]}}<input type="range" :min="limits[k][0]" :max="limits[k][1]" v-model.number="r[k]"></label></div>
+<div class="preview"><iframe ref="preview" v-if="cfg.url" :src="cfg.url" @load="updatePreview" title="OBS 预览"></iframe></div>
+<div class="flex"><button class="primary" @click="save(stylePatch())">应用样式</button><button @click="copy(cfg.url)">复制 OBS 地址</button><button @click="copy(cfg.boot_url)">复制自愈引导地址</button></div></section>
+<template v-if="tab===tabs[4]&&!s.rehearsal"><section><h2>直播间接入</h2><div class="fields">
+<label>接入方式<select v-model="f.adapter"><option value="mock">离线模拟</option><option value="bilibili">B 站开放平台</option><option value="bilibili_web">公开直播间扫码</option></select></label>
+<template v-if="f.adapter==='bilibili'"><label v-for="(v,k) in credentials">{{v}}<input v-model="f[k]" :type="k==='app_id'?'text':'password'" :placeholder="cfg.open_saved?'留空沿用已保存值':'请输入'" autocomplete="off"></label></template>
+<template v-if="f.adapter==='bilibili_web'"><label>房间号<input v-model="f.room_id"></label><button @click="qr">获取登录二维码</button><img v-if="qrimg" :src="qrimg" width="168"><p>{{qrmsg||(cfg.web_saved?'已保存登录态':'请扫码后保存')}}</p></template></div>
+<div class="flex"><button class="primary" @click="setup">保存并连接</button><button @click="sync('sync')">从共享档案同步</button><button @click="sync('migrate')">导入旧版排队机配置</button></div>
+<p>填好房间号并扫码确认或保存接入设置时，在本机共享 B 站凭据。两款工具分别管理端口、队列和令牌。</p></section>
+<section><h3>网易云音乐</h3><label>客户端路径<input v-model="cfg.cloudmusic"></label><div class="flex"><button @click="act('launch',0,cfg.cloudmusic)">调试启动</button><button @click="restart">正常退出并重启</button></div><p>已运行且未开放端口时，请先从托盘退出。</p></section>
+</template></article></div>
+<footer v-if="s.rules">
+  <span class="author-pill" title="B 站 UID 3690970075891954">
+    <img src="/static/author-avatar.jpg" width="20" height="20" alt="">作者：B站UP 一个憨批_
+  </span>
+</footer>
+<div v-if="toast" class="toast" role="status">{{toast}}</div>
+</div>
+</main><script src="/static/admin.js"></script></body></html>

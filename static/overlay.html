@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>正在播放</title>
+<script src="/static/vue.global.prod.js"></script><script src="/static/common.js"></script>
+<style>
+*{box-sizing:border-box}html,body{margin:0;overflow:hidden;background:transparent;font-family:"Segoe UI","Microsoft YaHei",sans-serif;color:white}
+main{--accent:#91e6c4;background:linear-gradient(125deg,#233639ed,#0c1c22cf);backdrop-filter:blur(16px);padding:1em;width:100%;max-width:42em;border:1px solid #ffffff3b}
+.star{--accent:#eeceff;background:radial-gradient(at 95% 5%,#956ab0db,#252147ed 72%)}.gold{--accent:#f9cf82;background:linear-gradient(120deg,#352c1eeb,#131416f5);border-color:#94793e}.cyber{--accent:#58ffff;background:linear-gradient(140deg,#2a1746f2,#130c2de6);border-color:#a969f8}
+section,.item,header{display:flex;align-items:center;gap:.75em}.art{width:3.8em;height:3.8em;object-fit:cover;border-radius:.5em;background:#ffffff15;display:grid;place-items:center;color:var(--accent)}.info{flex:1;min-width:0}b,span,small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}small,span{font-size:.77em;color:#d0dadd}b{font-size:1.03em;line-height:1.6}em,header,strong{font-style:normal;color:var(--accent);font-size:.8em}em{flex:none}.bar{margin:.95em 0 .55em;background:#ffffff26;height:4px;border-radius:6px}.bar div{height:100%;background:var(--accent);border-radius:6px;transition:width .6s}header{justify-content:space-between;margin:1.1em 0 .4em}.item{height:3.35em;border-top:1px solid #ffffff20}.item .user{max-width:28%}.vip .name,.vip .user{color:var(--accent)}.window{overflow:hidden}.scroll{animation:pan var(--period) ease-in-out alternate infinite}@keyframes pan{0%,12%{transform:translateY(0)}88%,100%{transform:translateY(var(--end))}}[v-cloak]{display:none}
+</style></head><body><div id="app" v-cloak><main v-if="s.track||s.queue?.length" :class="v.theme" :style="{fontSize:v.font+'px',borderRadius:v.radius+'px'}">
+<section><img v-if="cover(s.track?.cover)" class="art" :src="cover(s.track.cover)" alt=""><div v-else class="art">♫</div>
+<div class="info"><small>{{s.rehearsal?'离线彩排 · ':''}}{{s.playing?'正在播放':'已暂停'}} · {{s.active?(s.active.priority?'插队 · ':'点播 · ')+s.active.nickname:'背景歌单'}}</small>
+<b>{{s.track?.name||'等待播放'}}</b><span>{{s.track?.artist}}</span></div>
+<small>{{time(s.progress||0)}} / {{time(s.track?.duration||0)}}</small></section>
+<div class="bar"><div :style="{width:progress(s.progress,s.track?.duration)+'%'}"></div></div>
+<template v-if="s.queue.length"><header>待播点歌 <strong>{{s.queue.length}} 首</strong></header>
+<div class="window" :style="{maxHeight:(v.rows*3.35)+'em'}"><div :class="{scroll:pan.distance>0}" :style="{'--period':pan.duration+'s','--end':-pan.distance+'em'}">
+<div class="item" v-for="(x,i) in s.queue" :class="{vip:x.priority}" :key="x.song.id"><strong>{{i+1}}</strong><div class="info"><b class="name">{{x.song.name}}</b><span>{{x.song.artist}}</span></div><em v-if="x.priority">插队</em><small class="user">{{x.nickname}}</small></div></div></div></template>
+</main></div><script src="/static/overlay.js"></script></body></html>

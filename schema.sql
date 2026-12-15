@@ -1,0 +1,13 @@
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS queue_items(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, nickname TEXT NOT NULL,
+ song_id INTEGER NOT NULL UNIQUE, song TEXT NOT NULL, priority INTEGER DEFAULT 0,
+ pos INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', created REAL NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_playing ON queue_items(status) WHERE status='playing';
+CREATE TABLE IF NOT EXISTS history(seq INTEGER PRIMARY KEY AUTOINCREMENT,id INTEGER UNIQUE,uid TEXT,nickname TEXT,song_id INTEGER,song TEXT,priority INTEGER,ended REAL);
+CREATE INDEX IF NOT EXISTS recent ON history(song_id,ended);
+CREATE TABLE IF NOT EXISTS vouchers(uid TEXT PRIMARY KEY, expires REAL);
+CREATE TABLE IF NOT EXISTS blacklist(kind TEXT,value TEXT,PRIMARY KEY(kind,value));
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);
+CREATE TABLE IF NOT EXISTS events(source TEXT,event_id TEXT,created REAL,PRIMARY KEY(source,event_id));
