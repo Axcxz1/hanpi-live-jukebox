@@ -80,7 +80,13 @@ def verify_zip(zip_path: pathlib.Path, port: int = 0) -> None:
         with zipfile.ZipFile(zip_path, "r") as zf:
             zf.extractall(tmp_dir)
 
-        app_dir = tmp_dir / "直播点歌机"
+        app_dir = tmp_dir / "憨批点歌机"
+        assert {p.name for p in app_dir.glob("*.vbs")} == {
+            "启动憨批点歌机.vbs", "停止憨批点歌机.vbs", "启动离线彩排.vbs", "停止离线彩排.vbs",
+            "排查网易云连接.vbs",
+        }
+        assert (app_dir / "jukebox_diagnose.py").is_file()
+        assert not list(app_dir.glob("点歌机连接诊断-*.txt"))
         py = app_dir / "runtime" / "python.exe"
         assert py.is_file(), "runtime/python.exe missing"
         assert (app_dir / "使用说明.txt").is_file(), "使用说明.txt missing"
@@ -109,7 +115,10 @@ def verify_zip(zip_path: pathlib.Path, port: int = 0) -> None:
             assert ov_token != cfg["admin_token"]
             for path in ("/admin","/overlay","/static/common.js","/static/vue.global.prod.js","/static/overlay-boot.html","/static/author-avatar.jpg"):
                 with opener.open(f"http://127.0.0.1:{target_port}"+path,timeout=3) as r:
-                    assert r.status==200 and len(r.read())>0
+                    body = r.read()
+                    assert r.status==200 and body
+                    if path in ("/admin","/overlay","/static/overlay-boot.html"):
+                        assert "<title>憨批点歌机 · " in body.decode("utf-8"), path
             _, result=api_json(opener,f"http://127.0.0.1:{target_port}/api/admin/simulate",admin_headers,
                             dict(uid="10086",nickname="便携测试观众",text="点歌 888"))
             assert result["ok"]
@@ -209,7 +218,7 @@ def verify_zip(zip_path: pathlib.Path, port: int = 0) -> None:
             log_vbs = app_dir / "live-jukebox.log"
             try:
                 start_res = subprocess.run(
-                    [str(cscript), "//nologo", str(app_dir / "启动直播点歌机.vbs")],
+                    [str(cscript), "//nologo", str(app_dir / "启动憨批点歌机.vbs")],
                     cwd=str(app_dir), env=vbs_env, capture_output=True, text=True,
                     timeout=15, creationflags=0x08000000,
                 )
@@ -236,7 +245,7 @@ def verify_zip(zip_path: pathlib.Path, port: int = 0) -> None:
 
                 # Second 0-arg double-click must reuse the exact same PID & instance_id (no duplicate spawn)
                 start_res_2 = subprocess.run(
-                    [str(cscript), "//nologo", str(app_dir / "启动直播点歌机.vbs")],
+                    [str(cscript), "//nologo", str(app_dir / "启动憨批点歌机.vbs")],
                     cwd=str(app_dir), env=vbs_env, capture_output=True, text=True,
                     timeout=15, creationflags=0x08000000,
                 )
@@ -250,7 +259,7 @@ def verify_zip(zip_path: pathlib.Path, port: int = 0) -> None:
 
                 log_offset = log_vbs.stat().st_size if log_vbs.is_file() else 0
                 stop_res = subprocess.run(
-                    [str(cscript), "//nologo", str(app_dir / "停止直播点歌机.vbs")],
+                    [str(cscript), "//nologo", str(app_dir / "停止憨批点歌机.vbs")],
                     cwd=str(app_dir), env=vbs_env, capture_output=True, text=True,
                     timeout=15, creationflags=0x08000000,
                 )

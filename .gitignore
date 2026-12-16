@@ -45,6 +45,7 @@ dist/
 .verification/
 *.log
 *.log.*
+点歌机连接诊断-*.txt
 *.pid
 *.lock
 *.tmp

@@ -34,7 +34,7 @@ def run(bundle):
         temp=Path(d)
         with zipfile.ZipFile(bundle) as z:
             z.extractall(temp)
-        folder=temp/"直播点歌机"
+        folder=temp/"憨批点歌机"
         config=folder/"config.json"
         rehearsal=folder/"rehearsal"
         log=folder/"live-jukebox.log"
@@ -61,7 +61,7 @@ def run(bundle):
                     raise
         print("Old range 8010-8020 occupied. Extra test reservations:", [s.getsockname()[1] for s in owned])
         def invoke(action,profile=folder):
-            name = "离线彩排" if profile==rehearsal else "直播点歌机"
+            name = "离线彩排" if profile==rehearsal else "憨批点歌机"
             subprocess.run([cscript,"//nologo",folder/(action+name+".vbs")],env=env,cwd=folder,
                            check=True,timeout=10,creationflags=0x08000000)
         def probe(profile=folder):

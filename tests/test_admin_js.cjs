@@ -42,6 +42,18 @@ function setup(onRequest){
 
 const session={instance_id:'session-123',player:'mock',rules:{}}
 
+test('workbench tabs distinguish the branded console from offline rehearsal',()=>{
+  const page=setup()
+  page.receive(session)
+  assert.equal(page.ctx.document.title,'憨批点歌机 · 播放工作台')
+  page.stopped()
+  assert.equal(page.ctx.document.title,'憨批点歌机已关闭')
+  const rehearsal=setup()
+  rehearsal.receive({...session,rehearsal:true})
+  assert.equal(rehearsal.ctx.document.title,'离线彩排 · 憨批点歌机')
+  rehearsal.dispose()
+})
+
 test('closing the page warns but never sends a shutdown, including while disconnected',()=>{
   const page=setup()
   page.receive(session)

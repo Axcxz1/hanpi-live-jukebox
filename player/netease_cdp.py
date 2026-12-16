@@ -12,6 +12,27 @@ from player.base import PlayerState, Track
 
 BRIDGE = Path(__file__).with_name("bridge.js").read_text("utf8")
 
+# Only these fixed messages can reach the console and log. A CDP exception
+# may otherwise include user data, a full URL, a stack trace or a credential.
+STATE_ISSUES={
+    "非网易云主页面":"未找到网易云主页面，请等待客户端加载",
+    "客户端版本未验证":"网易云前端未识别，请核对客户端版本 3.1.41.205564",
+    "播放器未就绪":"网易云播放器尚未就绪，正在重试",
+    "读取失败":"网易云已响应，但未能读取播放状态",
+}
+
+def bridge_error(msg,op):
+    details=msg.get("exceptionDetails")
+    if isinstance(details,dict):
+        exception=details.get("exception")
+        description=exception.get("description") if isinstance(exception,dict) else None
+        for raw in (description,details.get("text")):
+            if isinstance(raw,str):
+                first=raw.partition("\n")[0].strip().removeprefix("Uncaught (in promise) ")
+                if first.startswith("Error: ") and first[7:] in STATE_ISSUES:
+                    return STATE_ISSUES[first[7:]]
+    return STATE_ISSUES["读取失败"] if op=="state" else "网易云操作未确认，请检查播放器和歌单"
+
 def classify(data):
     t = Track(**data["track"])
     if t.reason:
@@ -70,7 +91,7 @@ class NetEase:
                 msg=await asyncio.wait_for(response(),10)
                 res=msg.get("result",{})
                 if "exceptionDetails" in msg or "value" not in res:
-                    raise ValueError("网易云操作未确认，请检查版本、网络与列表模式")
+                    raise ValueError(bridge_error(msg,op))
                 return res["value"]
             except BaseException:
                 await self.close()

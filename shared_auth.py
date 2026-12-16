@@ -71,7 +71,18 @@ def atomic(path,data):
             json.dump(data,stream,ensure_ascii=False,indent=2)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(name,path)
+        # Windows scanners and readers can hold a short-lived lock. Retain the
+        # protected temporary file and the original until one atomic replace succeeds.
+        for delay in (0.05,0.1,0.2,0.4):
+            try:
+                os.replace(name,path)
+                break
+            except PermissionError as exc:
+                if getattr(exc,"winerror",None) not in (5,32,33):
+                    raise
+                time.sleep(delay)
+        else:
+            os.replace(name,path)
     finally:
         Path(name).unlink(missing_ok=True)
 

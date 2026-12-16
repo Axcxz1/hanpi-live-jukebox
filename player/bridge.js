@@ -1,9 +1,11 @@
 // Observed on desktop 3.1.41.205564 (83304b1). Reject incompatible builds before any mutation.
 (async function (op, arg) {
-  if (location.href.split('?')[0] !== 'orpheus://orpheus/pub/app.html' ||
-      !Array.from(document.scripts).some(s => s.src.endsWith('/app.chunk.83304b1.js')))
-    throw Error('客户端版本未验证')
-  const root = document.getElementById('root')._reactRootContainer._internalRoot.current
+  if (location.href.split('?')[0] !== 'orpheus://orpheus/pub/app.html')
+    throw Error('非网易云主页面')
+  if (!Array.from(document.scripts).some(s => s.src.endsWith('/app.chunk.83304b1.js')))
+    throw Error(document.readyState === 'complete' ? '客户端版本未验证' : '播放器未就绪')
+  const root = document.getElementById('root')?._reactRootContainer?._internalRoot?.current
+  if (!root) throw Error('播放器未就绪')
   const q = [root]
   let store
   for (let i=0; i<q.length && i<12000 && !store; i++) {
@@ -39,7 +41,9 @@
       trial:!!u?.freeTrialInfo,available_ms:u?.time||0}
   }
   const t=op==='insert'?await detail(arg.id):null
-  const {playing:p,playingList:pl}=read(), list=pl.curPlayingList, current=Number(p.curPlaying?.resourceId)||null
+  const {playing:p,playingList:pl}=read()||{}
+  if (!p || !Array.isArray(pl?.curPlayingList)) throw Error('播放器未就绪')
+  const list=pl.curPlayingList, current=Number(p.curPlaying?.resourceId)||null
   const tag=x=>/^直播点歌·[a-f0-9]{32}$/.test(x.text)?x.text:''
   const ids=list.map(v=>Number(v.resourceId))
   if(op==='state'){

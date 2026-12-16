@@ -46,4 +46,4 @@ jobs:
         run: python -m pytest -q
 
       - name: Run JavaScript tests
-        run: node --test tests/test_common_js.cjs tests/test_admin_js.cjs tests/test_bridge_js.cjs
+        run: node --test tests/test_common_js.cjs tests/test_admin_js.cjs tests/test_bridge_js.cjs tests/test_connection_js.cjs

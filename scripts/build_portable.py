@@ -13,7 +13,9 @@ import urllib.request
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-LAUNCHERS = ("启动直播点歌机.vbs", "停止直播点歌机.vbs", "启动离线彩排.vbs", "停止离线彩排.vbs")
+APP_NAME = "憨批点歌机"
+LAUNCHERS = (f"启动{APP_NAME}.vbs", f"停止{APP_NAME}.vbs", "启动离线彩排.vbs", "停止离线彩排.vbs",
+             "排查网易云连接.vbs")
 EMBED_VERSION = "3.12.10"
 EMBED_FILENAME = f"python-{EMBED_VERSION}-embed-amd64.zip"
 EMBED_SHA256 = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
@@ -85,7 +87,7 @@ def build_portable(version: str, output_dir: pathlib.Path, cache_dir: pathlib.Pa
     out_sha = output_dir / f"hanpi-live-jukebox-{safe_version}-win64.zip.sha256"
 
     with tempfile.TemporaryDirectory(prefix="hanpi-stage-") as tmp:
-        stage = pathlib.Path(tmp) / "直播点歌机"
+        stage = pathlib.Path(tmp) / APP_NAME
         runtime = stage / "runtime"
         runtime.mkdir(parents=True, exist_ok=True)
 
@@ -139,7 +141,7 @@ def build_portable(version: str, output_dir: pathlib.Path, cache_dir: pathlib.Pa
 
         root_files = [
             "LICENSE", "README.md", "使用说明.txt", "CHANGELOG.md",
-            "app.py", "config.example.json", "jukebox_core.py",
+            "app.py", "config.example.json", "jukebox_core.py", "jukebox_diagnose.py",
             "schema.sql", "scheduler.py", "version.py",
             "requirements.txt", "shared_auth.py",
             *LAUNCHERS,
@@ -176,7 +178,7 @@ def build_portable(version: str, output_dir: pathlib.Path, cache_dir: pathlib.Pa
             [
                 str(runtime / "python.exe"), "-B", "-c",
                 "import sys, fastapi, uvicorn, sqlite3, httpx, websockets, segno, brotli, "
-                "app, jukebox_core, scheduler, player.netease_cdp, shared_auth, version, adapters.bilibili, adapters.bilibili_web; "
+                "app, jukebox_core, jukebox_diagnose, scheduler, player.netease_cdp, shared_auth, version, adapters.bilibili, adapters.bilibili_web; "
                 "print('PORTABLE_IMPORT_OK', sys.executable)",
             ],
             cwd=str(stage),
@@ -196,7 +198,7 @@ def build_portable(version: str, output_dir: pathlib.Path, cache_dir: pathlib.Pa
         with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
             for p in sorted(stage.rglob("*")):
                 if p.is_file():
-                    zf.write(p, f"直播点歌机/{p.relative_to(stage).as_posix()}")
+                    zf.write(p, f"{APP_NAME}/{p.relative_to(stage).as_posix()}")
 
     # Verify archive integrity & zero secret / host path leaks
     markers = [
@@ -212,7 +214,7 @@ def build_portable(version: str, output_dir: pathlib.Path, cache_dir: pathlib.Pa
         bad = [
             n for n in names
             if any(k in n.lower() for k in ("config.json", ".db", ".log", ".venv", "__pycache__", "/site-packages/bin/"))
-            or n.lower().startswith("直播点歌机/tests/")
+            or "/点歌机连接诊断-" in n or n.startswith(f"{APP_NAME}/tests/")
         ]
         assert not bad, f"SENSITIVE/UNWANTED FILES FOUND: {bad}"
         leaked = []

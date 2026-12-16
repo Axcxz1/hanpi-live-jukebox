@@ -10,6 +10,7 @@ import time
 import webbrowser
 import sys
 import socket
+import subprocess
 from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import asdict
 from pathlib import Path
@@ -33,7 +34,7 @@ from adapters.bilibili_web import BilibiliWebAdapter, parse_room_id
 from adapters.commands import song_key
 from jukebox_core import Core
 from player.mock_player import MockPlayer
-from player.netease_cdp import NetEase
+from player.netease_cdp import NetEase, STATE_ISSUES
 from player.launcher import launch
 from scheduler import PlaybackScheduler
 from version import APP_VERSION
@@ -50,6 +51,13 @@ def config_path():
             raise PermissionError("彩排目录不能重定向")
         return path
     return path.resolve()
+
+def log_problem(stage,exc=None):
+    # Never include a URL, path, token, input value or exception message.
+    code=getattr(exc,"winerror",None) or getattr(exc,"errno",None)
+    with suppress(OSError):
+        print(time.strftime("%Y-%m-%d %H:%M:%S"),stage,
+              f"（系统错误 {code}）" if isinstance(code,int) else "",file=sys.stderr,flush=True)
 
 def persist(config):
     data = {k:v for k,v in config.items() if not k.startswith("_")}
@@ -206,7 +214,10 @@ class Service:
                 self.state=state
                 self.problem=""
             except Exception as exc:
-                self.problem=str(exc) if type(exc)==ValueError else "未连接网易云，请检查调试端口"
+                message=str(exc) if type(exc)==ValueError else "未连接网易云，请检查调试端口"
+                if message!=self.problem and message in STATE_ISSUES.values():
+                    log_problem(message)
+                self.problem=message
                 self.state=None
 
     def snapshot(self,private=False):
@@ -441,11 +452,23 @@ async def action(body:Action,request:Request):
             async with svc.setup_lock, svc.lock:
                 if not isinstance(svc.player,NetEase):
                     raise ValueError("请切换到网易云模式")
-                await launch(svc.player,body.value or svc.cfg["cloudmusic"],op=="restart")
-                if body.value:
-                    cfg=svc.cfg | {"cloudmusic":body.value}
-                    await asyncio.to_thread(persist,cfg)
+                path=body.value or svc.cfg["cloudmusic"]
+                try:
+                    await launch(svc.player,path,op=="restart")
+                except (OSError,subprocess.SubprocessError) as exc:
+                    log_problem("启动网易云失败",exc)
+                    raise HTTPException(500,"无法启动网易云，请检查客户端路径和运行权限") from None
+                # Launch is already requested. Never retry it or rewrite unrelated settings.
+                if path!=svc.cfg["cloudmusic"]:
+                    cfg=svc.cfg | {"cloudmusic":path}
+                    try:
+                        await asyncio.to_thread(persist,cfg)
+                    except (OSError,subprocess.SubprocessError) as exc:
+                        log_problem("已请求启动网易云，但保存客户端路径失败",exc)
+                        return {"ok":True,"path_saved":False,
+                                "message":"已请求启动网易云，但新路径未保存。请将点歌机放到可写目录。"}
                     svc.cfg=cfg
+                return {"ok":True,"path_saved":True,"message":"已请求启动网易云，正在等待连接"}
         return {"ok":True}
     if op=="add":
         return await svc.event(Event("danmaku","manual",secrets.token_hex(16),"admin","主播","点歌 "+str(body.id)),True)
@@ -688,11 +711,11 @@ async def _serve(cfg, listener):
         await asyncio.sleep(.05)
     if server.started:
         Path(cfg["_config_path"]).with_name("live-jukebox.pid").write_text(str(os.getpid()), "utf8")
-        print(f"直播点歌机已启动，实际地址 http://127.0.0.1:{cfg['port']}", file=sys.stderr, flush=True)
+        print(f"憨批点歌机已启动，实际地址 http://127.0.0.1:{cfg['port']}", file=sys.stderr, flush=True)
         _open_admin(cfg)
     await task
     if not server.started:
-        raise StartupError("服务未能启动，请检查配置和数据库的读写权限，详见 live-jukebox.log。")
+        raise StartupError("服务未能启动，请检查配置和数据库的读写权限，或将点歌机完整复制到可写目录。详见 live-jukebox.log。")
 
 
 def main():
@@ -749,5 +772,5 @@ if __name__ == "__main__":
                   file=sys.stderr, flush=True)
         if os.name == "nt" and not os.getenv("LIVE_JUKEBOX_NO_BROWSER"):
             import ctypes
-            ctypes.windll.user32.MessageBoxW(0, f"{hint}（{type(exc).__name__}）", "直播点歌机", 16)
+            ctypes.windll.user32.MessageBoxW(0, f"{hint}（{type(exc).__name__}）", "憨批点歌机", 16)
         sys.exit(1)

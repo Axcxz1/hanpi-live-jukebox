@@ -156,13 +156,29 @@ def verify_web_events(q,j):
     print("Shared web frames: independent queues and gift replay deduplication PASS")
 
 def shared_contract(root):
-    # The apps can ship different Windows ACL implementations. Keep checking
-    # the entire shared module, including the signature of that one helper.
+    # Compare the v1 format and synchronization logic, including validation and locking.
+    # Windows ACL and atomic-replace implementations may ship on different schedules.
     module=ast.parse((root/"shared_auth.py").read_text(encoding="utf-8-sig"))
-    helpers=[n for n in module.body if isinstance(n,ast.FunctionDef) and n.name=="restrict"]
-    assert len(helpers)==1
-    helpers[0].body=[ast.Pass()]
-    return ast.dump(module)
+    storage={"sid","restrict","atomic"}
+    signatures=set()
+    contract=[]
+    for node in module.body:
+        if isinstance(node,ast.Import):
+            node.names=[item for item in node.names if item.name not in {"secrets","stat","tempfile"}]
+            if not node.names:
+                continue
+        if isinstance(node,ast.FunctionDef):
+            if node.name in {"_windows_permissions","create_private","atomic_bytes"}:
+                continue
+            if node.name in storage:
+                signatures.add(node.name)
+                node.body=[ast.Pass()]
+            elif node.name=="_read":
+                # Newer readers also secure files created by an older installation.
+                node.body=[s for s in node.body if ast.unparse(s)!="restrict(path)"]
+        contract.append(ast.dump(node))
+    assert signatures==storage
+    return contract
 
 def verify_profile(tmp,writer):
     path=tmp/"pair.json"

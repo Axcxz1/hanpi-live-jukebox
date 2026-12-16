@@ -5,10 +5,18 @@
   const scroll=(n,rows,height)=>({distance:Math.max(0,n-rows)*height,duration:Math.max(4,(n-rows)*2.7)})
   const cover=url=>/^https?:\/\/[\w.-]+\.music\.126\.net\//i.test(url||'')?url.replace(/^http:/,'https:'):''
   async function api(path,body,{keepalive=false}={}) {
-    const res=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',keepalive,
-      headers:{Authorization:'Bearer '+token(),'Content-Type':'application/json'},body:JSON.stringify(body)})
+    let res
+    try{
+      res=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',keepalive,
+        headers:{Authorization:'Bearer '+token(),'Content-Type':'application/json'},body:JSON.stringify(body)})
+    }catch{throw Error('未收到点歌机响应，请检查点歌机是否仍在运行')}
     const data=await res.json().catch(()=>({}))
-    if(!res.ok) throw Error(data.detail||'请求失败，请检查连接或令牌')
+    if(!res.ok){
+      if(res.status===401)throw Error('点歌机管理链接无效，请双击启动脚本重新打开管理页')
+      if(typeof data?.detail==='string'&&data.detail)throw Error(data.detail)
+      if(res.status===403)throw Error('请求来源未通过校验，请从点歌机启动脚本打开管理页')
+      throw Error('点歌机请求失败（'+res.status+'），请查看 live-jukebox.log')
+    }
     return data
   }
   function stream(update,connected,onShutdown){

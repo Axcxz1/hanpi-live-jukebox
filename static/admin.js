@@ -27,7 +27,7 @@ createApp({setup(){
     online.value=false
     shutdownError.value=''
     releaseConsole()
-    document.title=(s.value.rehearsal?'离线彩排':'点歌机')+'已关闭'
+    document.title=(s.value.rehearsal?'离线彩排':'憨批点歌机')+'已关闭'
   }
   async function shutdownServer(){
     if(shuttingDown.value||shutDown.value||!s.value.rules||!s.value.instance_id)return
@@ -127,7 +127,7 @@ createApp({setup(){
     if(data.player!==s.value.player||data.instance_id!==s.value.instance_id){
       Object.assign(r,data.rules)
       results.value=[]
-      document.title=(data.rehearsal?'离线彩排':'直播点歌机')+' · 播放工作台'
+      document.title=data.rehearsal?'离线彩排 · 憨批点歌机':'憨批点歌机 · 播放工作台'
     }
     s.value=data
   },v=>{online.value=v;if(!v)resetSeek()},finishShutdown)
