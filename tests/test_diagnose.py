@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import websockets
@@ -37,6 +38,24 @@ def test_report_combines_public_messages_and_old_trace_without_raw_data(tmp_path
     assert "系统错误 5" in text and "系统错误 32" in text and "前端未识别" in text
     assert "private.invalid" not in text and "RuntimeError" not in text
     assert "123abcd" in text and "v0.1.5" in text
+
+
+def test_report_on_ascii_locale_and_same_second_retries(tmp_path,monkeypatch):
+    # Python 3.11 on Windows encodes strftime formats with the active locale.
+    def timestamp(fmt):
+        assert fmt.isascii()
+        return "20261216-110003" if fmt=="%Y%m%d-%H%M%S" else "2026-12-16 11:00:03"
+    async def check():
+        return [("port","","")]
+    monkeypatch.setattr(diag,"HERE",tmp_path)
+    monkeypatch.setattr(diag,"time",SimpleNamespace(strftime=timestamp))
+    monkeypatch.setattr(diag,"check",check)
+    monkeypatch.setattr(diag,"detect_version",lambda:("测试",diag.EXPECTED))
+    diag.main()
+    diag.main()
+    for suffix in ("","-2"):
+        path=tmp_path/("点歌机连接诊断-20261216-110003"+suffix+".txt")
+        assert "本机检查时间  2026-12-16 11:00:03" in path.read_text("utf-8-sig")
 
 
 @pytest.mark.asyncio

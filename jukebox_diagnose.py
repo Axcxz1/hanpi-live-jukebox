@@ -257,7 +257,7 @@ def report(folder,history,client):
     code,build,api=history[-1]
     lines=[
         "憨批点歌机 · 网易云连接排查 01",
-        time.strftime("本机检查时间  %Y-%m-%d %H:%M:%S"),
+        "本机检查时间  "+time.strftime("%Y-%m-%d %H:%M:%S"),
         "点歌机版本  "+app_version(folder),
         "网易云文件版本  "+version+"（"+source+"）",
         f"点歌机已验证的客户端  {EXPECTED}，前端 {BUILD}",
@@ -279,7 +279,7 @@ def main():
     except Exception:
         history=[("unknown","","")]
     text=report(HERE,history,detect_version())
-    name=time.strftime("点歌机连接诊断-%Y%m%d-%H%M%S")
+    name="点歌机连接诊断-"+time.strftime("%Y%m%d-%H%M%S")
     for suffix in [""]+[f"-{n}" for n in range(2,100)]:
         try:
             with (HERE/(name+suffix+".txt")).open("x",encoding="utf-8-sig",newline="\r\n") as stream:
